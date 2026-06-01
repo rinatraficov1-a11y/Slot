@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>VK Wild Bandito</title>
+    
+    <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background: radial-gradient(circle at center, #2c0e37, #0a0a0a);
+            color: #ecf0f1;
+            overflow: hidden;
+            /* Запрещаем выделение текста (важно для мобилок) */
+            user-select: none; 
+            -webkit-user-select: none;
+        }
+
+        .game-container {
+            width: 380px;
+            background: linear-gradient(180deg, #1a0b2e, #11071c);
+            border-radius: 20px;
+            border: 4px solid #d4af37;
+            box-shadow: 0 0 40px rgba(212, 175, 55, 0.4), inset 0 0 20px #000;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- БЛОК ПРОФИЛЯ VK --- */
+        .vk-profile {
+            display: flex;
+            align-items: center;
+            padding: 10px 15px;
+            background: rgba(0, 0, 0, 0.4);
+            border-bottom: 1px solid #4a2a6b;
+            gap: 10px;
+        }
+        .vk-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 2px solid #d4af37;
+            object-fit: cover;
+        }
+        .vk-name {
+            font-size: 14px;
+            font-weight: bold;
+            color: #bdc3c7;
+        }
+
+        /* Панель множителей */
+        .multiplier-bar {
+            display: flex;
+            justify-content: space-around;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.6);
+            border-bottom: 2px solid #d4af37;
+        }
+        .multiplier {
+            font-size: 16px;
+            font-weight: bold;
+            color: #4a2a6b;
+            transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .multiplier.active {
+            color: #f1c40f;
+            transform: scale(1.4);
+            text-shadow: 0 0 10px #f1c40f;
+        }
+
+        /* Сетка барабанов */
+        .grid-container {
+            padding: 15px;
+            background: url('data:image/svg+xml;utf8,<svg width="20" height="20" xmlns="http://www.w3.org/2000/svg"><rect width="20" height="20" fill="none" stroke="%23333" stroke-width="1"/></svg>');
+        }
+        .slot-grid {
+            display: flex;
+            gap: 5px;
+            height: 295px;
+        }
+        .reel {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            flex: 1;
+            position: relative;
+        }
+        .symbol-box {
+            background: linear-gradient(145deg, #2a1642, #180929);
+            border: 1px solid #4a2a6b;
+            border-radius: 8px;
+            height: 70px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 35px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+            will-change: transform, opacity; 
+        }
+
+        /* Анимации */
+        @keyframes bounceDrop {
+            0% { transform: translateY(-200%); opacity: 0; }
+            60% { transform: translateY(15%); opacity: 1; }
+            80% { transform: translateY(-5%); }
+            100% { transform: translateY(0); }
+        }
+        .slide-down { animation: bounceDrop 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; }
+
+        @keyframes winPulse {
+            0% { transform: scale(1); box-shadow: 0 0 10px #f1c40f; border-color: #f1c40f; }
+            50% { transform: scale(1.15); box-shadow: 0 0 25px #f1c40f, inset 0 0 15px #f1c40f; border-color: #fff; z-index: 10; }
+            100% { transform: scale(1); box-shadow: 0 0 10px #f1c40f; border-color: #f1c40f; }
+        }
+        .winning-symbol { animation: winPulse 0.5s infinite ease-in-out; z-index: 10; }
+
+        @keyframes popOut {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.2); opacity: 0.8; filter: brightness(2); }
+            100% { transform: scale(0); opacity: 0; }
+        }
+        .pop-out { animation: popOut 0.3s forwards; }
+
+        /* Панель управления */
+        .ui-panel {
+            background: linear-gradient(0deg, #0a0a0a, #1c1c1c);
+            padding: 15px;
+            border-top: 2px solid #d4af37;
+            text-align: center;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            font-size: 14px;
+            color: #bdc3c7;
+        }
+        .stats span { color: #f1c40f; font-weight: bold; font-size: 16px; }
+        .controls { display: flex; justify-content: space-between; align-items: center; }
+        .bet-btn {
+            background: #2c3e50; color: white; border: 2px solid #34495e;
+            border-radius: 50%; width: 45px; height: 45px; font-size: 24px;
+            cursor: pointer; transition: 0.2s;
+        }
+        .bet-btn:active { transform: scale(0.9); }
+        .spin-btn {
+            background: radial-gradient(circle, #e74c3c, #c0392b);
+            border: 4px solid #d4af37; color: white; border-radius: 50%;
+            width: 70px; height: 70px; font-size: 14px; font-weight: bold;
+            cursor: pointer; text-transform: uppercase;
+            box-shadow: 0 0 20px rgba(231, 76, 60, 0.5); transition: 0.2s;
+        }
+        .spin-btn:active { transform: scale(0.95); }
+        .spin-btn:disabled { filter: grayscale(1); cursor: not-allowed; transform: none; }
+        .win-message {
+            margin-top: 10px; height: 20px; font-size: 16px;
+            color: #bdc3c7; font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        
+        <div class="vk-profile" id="vkProfile" style="display: none;">
+            <img id="vkAvatar" class="vk-avatar" src="" alt="Avatar">
+            <span id="vkName" class="vk-name">Игрок</span>
+        </div>
+
+        <div class="multiplier-bar">
+            <div class="multiplier active" id="mul-0">x1</div>
+            <div class="multiplier" id="mul-1">x2</div>
+            <div class="multiplier" id="mul-2">x3</div>
+            <div class="multiplier" id="mul-3">x5</div>
+        </div>
+
+        <div class="grid-container">
+            <div class="slot-grid" id="slotGrid">
+                <div class="reel" id="reel-0"></div>
+                <div class="reel" id="reel-1"></div>
+                <div class="reel" id="reel-2"></div>
+                <div class="reel" id="reel-3"></div>
+                <div class="reel" id="reel-4"></div>
+            </div>
+        </div>
+
+        <div class="ui-panel">
+            <div class="stats">
+                <div>БАЛАНС: <span id="balanceDisplay">5000</span> 🪙</div>
+                <div>СТАВКА: <span id="betDisplay">50</span> 🪙</div>
+            </div>
+            <div class="controls">
+                <button class="bet-btn" id="btnMinus">-</button>
+                <button class="spin-btn" id="spinButton">СТАРТ</button>
+                <button class="bet-btn" id="btnPlus">+</button>
+            </div>
+            <div class="win-message" id="winMessage">Жми СТАРТ!</div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. ИНТЕГРАЦИЯ VK BRIDGE ---
+        vkBridge.send('VKWebAppInit')
+            .then(() => {
+                console.log("VK Bridge инициализирован");
+                // Запрашиваем данные пользователя
+                return vkBridge.send('VKWebAppGetUserInfo');
+            })
+            .then(data => {
+                if (data.id) {
+                    const profileBlock = document.getElementById('vkProfile');
+                    const avatarImg = document.getElementById('vkAvatar');
+                    const nameSpan = document.getElementById('vkName');
+                    
+                    avatarImg.src = data.photo_200;
+                    nameSpan.textContent = `${data.first_name} ${data.last_name}`;
+                    profileBlock.style.display = 'flex'; // Показываем профиль
+                }
+            })
+            .catch(error => {
+                console.log("Ошибка VK Bridge (или запуск вне ВК):", error);
+            });
+
+
+        // --- 2. ЗВУКОВОЙ ДВИЖОК ---
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+        function initAudio() {
+            if (!audioCtx) audioCtx = new AudioContext();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+        function playSound(type, freq, dur, vol=0.1, slide=0) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+            osc.type = type; osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            if (slide) osc.frequency.exponentialRampToValueAtTime(slide, audioCtx.currentTime + dur);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + dur);
+        }
+        const sfx = {
+            click: () => playSound('triangle', 400, 0.1, 0.05),
+            reelStop: () => { 
+                playSound('square', 100, 0.1, 0.05, 50);
+                // Попытка вызвать вибрацию на телефоне через VK Bridge
+                vkBridge.send("VKWebAppTapticImpactOccurred", {"style": "light"}).catch(() => {});
+            },
+            win: () => {
+                playSound('sine', 523.25, 0.3, 0.1);
+                setTimeout(() => playSound('sine', 659.25, 0.4, 0.1), 100);
+                // Вибрация при победе
+                vkBridge.send("VKWebAppTapticNotificationOccurred", {"type": "success"}).catch(() => {});
+            },
+            pop: () => playSound('sawtooth', 200, 0.2, 0.05, 50),
+            multiUp: () => playSound('square', 800, 0.3, 0.05, 1200)
+        };
+
+        // --- 3. ИГРОВАЯ ЛОГИКА (БЕЗ ИЗМЕНЕНИЙ) ---
+        let balance = 5000, currentBet = 50, isSpinning = false;
+        const baseSymbols = ['🎸', '🍾', '🌹', 'A', 'K', 'Q', 'J', '10'], multipliers = [1, 2, 3, 5];
+        const payTable = {
+            '🎸': [0,0,0,5,15,50], '🍾': [0,0,0,4,10,30], '🌹': [0,0,0,3,8,20],
+            'A': [0,0,0,2,5,10], 'K': [0,0,0,2,5,10], 'Q': [0,0,0,1,3,5], 'J': [0,0,0,1,3,5], '10': [0,0,0,1,3,5]
+        };
+
+        const spinBtn = document.getElementById('spinButton'), btnMinus = document.getElementById('btnMinus'), btnPlus = document.getElementById('btnPlus');
+        const winMessage = document.getElementById('winMessage'), balanceDisplay = document.getElementById('balanceDisplay'), betDisplay = document.getElementById('betDisplay');
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+        
+        function getRandomSymbol() { return Math.random() > 0.95 ? '💀' : baseSymbols[Math.floor(Math.random() * baseSymbols.length)]; }
+        
+        function initGrid() {
+            for (let c=0; c<5; c++) {
+                const reel = document.getElementById(`reel-${c}`);
+                reel.innerHTML = '';
+                for (let r=0; r<4; r++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'symbol-box'; cell.textContent = getRandomSymbol();
+                    reel.appendChild(cell);
+                }
+            }
+        }
+
+        function updateMultiplierUI(index) {
+            for (let i=0; i<4; i++) document.getElementById(`mul-${i}`).classList.toggle('active', i === index);
+        }
+
+        btnMinus.addEventListener('click', () => { if (currentBet>10 && !isSpinning) { currentBet-=10; betDisplay.textContent=currentBet; sfx.click(); }});
+        btnPlus.addEventListener('click', () => { if (currentBet<500 && currentBet+10<=balance && !isSpinning) { currentBet+=10; betDisplay.textContent=currentBet; sfx.click(); }});
+
+        spinBtn.addEventListener('click', async () => {
+            initAudio();
+            if (balance < currentBet) { winMessage.textContent = '❌ Недостаточно монет!'; winMessage.style.color = '#e74c3c'; sfx.pop(); return; }
+            
+            isSpinning = true; spinBtn.disabled = btnMinus.disabled = btnPlus.disabled = true;
+            balance -= currentBet; balanceDisplay.textContent = balance;
+            winMessage.textContent = 'Крутим...'; winMessage.style.color = '#f1c40f';
+            updateMultiplierUI(0);
+
+            let scramble = setInterval(() => {
+                for(let c=0; c<5; c++) Array.from(document.getElementById(`reel-${c}`).children).forEach(cell => {
+                    cell.textContent = getRandomSymbol(); cell.className = 'symbol-box';
+                });
+            }, 50);
+            await sleep(400); clearInterval(scramble);
+
+            for (let col=0; col<5; col++) {
+                Array.from(document.getElementById(`reel-${col}`).children).forEach(cell => {
+                    cell.textContent = getRandomSymbol();
+                    cell.classList.remove('slide-down'); void cell.offsetWidth; cell.classList.add('slide-down');
+                });
+                sfx.reelStop(); await sleep(150);
+            }
+            await sleep(400); await processCascade(0, 0);
+        });
+
+        async function processCascade(cascadeIndex, totalSpinWin) {
+            const multLimit = Math.min(cascadeIndex, 3);
+            if (cascadeIndex > 0 && multLimit > 0 && multLimit !== Math.min(cascadeIndex - 1, 3)) sfx.multiUp();
+            updateMultiplierUI(multLimit);
+            const currentMultiplier = multipliers[multLimit];
+            let winningNodes = new Set(), cascadeWin = 0;
+
+            baseSymbols.forEach(sym => {
+                let colCounts = [], involvedNodes = [];
+                for (let col=0; col<5; col++) {
+                    let matches = Array.from(document.getElementById(`reel-${col}`).children).filter(n => n.textContent === sym || n.textContent === '💀');
+                    if (matches.length > 0) { colCounts.push(matches.length); involvedNodes.push(...matches); } else break;
+                }
+                if (colCounts.length >= 3) {
+                    cascadeWin += payTable[sym][colCounts.length] * (currentBet/10) * colCounts.reduce((a,b)=>a*b, 1);
+                    involvedNodes.forEach(n => winningNodes.add(n));
+                }
+            });
+
+            if (winningNodes.size > 0) {
+                cascadeWin *= currentMultiplier; totalSpinWin += cascadeWin;
+                winMessage.innerHTML = `ВЫИГРЫШ: <b>+${cascadeWin}</b> 🪙 (x${currentMultiplier})`;
+                winMessage.style.color = '#2ecc71'; sfx.win();
+
+                winningNodes.forEach(n => n.classList.add('winning-symbol')); await sleep(800);
+                sfx.pop(); winningNodes.forEach(n => { n.classList.remove('winning-symbol'); n.classList.add('pop-out'); }); await sleep(300);
+
+                for (let col=0; col<5; col++) {
+                    let reel = document.getElementById(`reel-${col}`);
+                    Array.from(reel.children).forEach(c => { if(c.classList.contains('pop-out')) reel.removeChild(c); });
+                    for (let m=0; m < 4 - reel.children.length; m++) {
+                        let newCell = document.createElement('div');
+                        newCell.className = 'symbol-box slide-down'; newCell.textContent = getRandomSymbol();
+                        reel.insertBefore(newCell, reel.firstChild);
+                    }
+                }
+                await sleep(500); await processCascade(cascadeIndex + 1, totalSpinWin);
+            } else {
+                if (totalSpinWin > 0) {
+                    balance += totalSpinWin; balanceDisplay.textContent = balance;
+                    winMessage.textContent = `ИТОГО ЗА СПИН: ${totalSpinWin} 🪙`; winMessage.style.color = '#f1c40f';
+                } else { winMessage.textContent = 'В следующий раз повезет!'; winMessage.style.color = '#bdc3c7'; }
+                
+                isSpinning = spinBtn.disabled = btnMinus.disabled = btnPlus.disabled = false;
+                setTimeout(() => { if (!isSpinning) updateMultiplierUI(0); }, 1500);
+            }
+        }
+        initGrid();
+    </script>
+</body>
+</html>
